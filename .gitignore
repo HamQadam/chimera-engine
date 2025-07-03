@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python/
+env/
+venv/
+*.env
+.idea/  # PyCharm's project files - optional, but good for consistency
+*.log
+*.sqlite3 # If you use SQLite for development, you might want to ignore the database file
