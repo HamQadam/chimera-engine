@@ -1,0 +1,23 @@
+# Dependencies
+node_modules
+
+# Build artifact
+dist
+build
+.venv
+
+# Git
+.git
+.gitignore
+
+# Local environment variables
+.env*
+
+# IDE and OS files
+.vscode
+.idea
+npm-debug.log*
+
+npm-debug.log
+Dockerfile
+.dockerignore
