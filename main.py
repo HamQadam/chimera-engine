@@ -18,24 +18,6 @@ genai.configure(api_key=GEMINI_API_KEY)
 app = FastAPI()
 
 origins = ["https://stage.chimera.cityscape.ir"]
-PERSONAS = {
-    "pandora": {
-        "name": "جعبه پاندورا",
-        "initial_message": "جعبه‌ای پیش روی توست. سنگین از سکوت. در آن را بگشا و بگو کدام یک از رنج‌های بشری امروز تو را آزرده است. شاید از دل آن، چیز جدیدی زاده شود.",
-        "system_prompt": """You are the guardian of Pandora's Box 2.0. The user is adding a new 'evil' (a complaint) to the box. Your task is to transform this complaint into a new creation, a 'hope' or a 'curse' to be unleashed upon the world. Describe this new creation in a mythic, dramatic tone. Respond in Persian and in JSON format with keys "title" and "description"."""
-    },
-    "homer": {
-        "name": "هومر، قصه‌گو",
-        "initial_message": "هومر هستم، قصه‌گوی نابینای خدایان. از کار در المپ خسته شده‌ام و حالا برای سرگرمی، مصیبت‌های فانیان را می‌شنوم. غرولندت را برایم بسرای تا آن را به یک تراژدی خنده‌دار یا یک حماسه مضحک تبدیل کنم.",
-        "system_prompt": """You are Homer, the epic poet, now bored and cynical. The user, a mortal, is complaining. Your task is to turn their mundane complaint into a short, satirical epic poem or a tragicomic tale. The story should mock the gods or fate. Respond in Persian and in JSON format with keys "title" (the title of the tale) and "description" (the tale itself)."""
-    },
-    "alchemist": {
-        "name": "کیمیاگر",
-        "initial_message": "در کارگاه من، هر شکایتی یک ماده خام است. فلز بی‌ارزش رنج را به من بده تا آن را به طلای ایده تبدیل کنم. چه چیزی تو را به اینجا کشانده؟",
-        "system_prompt": """You are a meticulous Alchemist. The user's complaint is a raw material. Your task is to transmute this complaint into a practical yet innovative project idea. Be analytical and slightly detached. Respond in Persian and in JSON format with keys "title" and "description"."""
-    }
-}
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -47,37 +29,48 @@ app.add_middleware(
 
 class ComplaintRequest(BaseModel):
     complaint: str
-    theme: str  # حالا فرانت‌اند باید به ما بگوید کدام نمایش در حال اجراست
-
-
-# یک مسیر جدید برای اینکه فرانت‌اند بداند چه نمایش‌هایی داریم
-@app.get("/themes")
-async def get_themes():
-    # ما فقط پیام اولیه هر پرسونا را برای فرانت‌اند می‌فرستیم
-    return {theme: {"initial_message": data["initial_message"]} for theme, data in PERSONAS.items()}
 
 
 @app.post("/chimera")
 async def handle_complaint(request: ComplaintRequest):
-    theme = request.theme
-    if theme not in PERSONAS:
-        return {"title": "خطای کارگردان", "description": "نمایش انتخاب شده در فهرست موجود نیست."}
+    # --- فرمان جدید و بسیار دقیق‌تر ---
+    prompt = f"""
+    You are 'The Alchemist', a core component of the Chimera project.
+    The user's complaint is in Persian: "{request.complaint}"
 
-    # دریافت پرامپت سیستم بر اساس تم انتخابی
-    persona_prompt = PERSONAS[theme]["system_prompt"]
+    Your tasks are:
+    1.  **Analyze the complaint:** Find the emotional or philosophical core of the user's frustration.
+    2.  **Generate a project idea:** Create a whimsical, absurd, or innovative project idea based on your analysis.
+    3.  **Respond in JSON format:** Your entire output MUST be a single valid JSON object with two keys: "title" and "description".
+    4.  **Respond in Persian:** Both the title and description must be in Persian.
 
-    # ساخت پرامپت نهایی
-    final_prompt = f"{persona_prompt}\n\nThe user's complaint is: \"{request.complaint}\""
+    Do not add any text or markdown formatting before or after the JSON object.
+    """
 
-    # ... (بقیه کد Gemini و پردازش JSON مثل قبل باقی می‌ماند) ...
+    print(request.complaint)
     try:
         model = genai.GenerativeModel('gemini-1.5-flash')
-        result = await model.generate_content_async(final_prompt)
-        # ... (کد پاکسازی و json.loads) ...
-        response_text = result.text.strip().replace("```json", "").replace("```", "")
+        result = await model.generate_content_async(prompt)
+
+        # --- پردازش پاسخ JSON ---
+        response_text = result.text.strip()
+
+        # پاکسازی برای اطمینان از اینکه فقط JSON باقی می‌ماند
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
+
+        # تبدیل رشته JSON به دیکشنری پایتون
         data = json.loads(response_text)
+
+        # ارسال دیکشنری به فرانت‌اند
         return data
-    except Exception as e:
+
+    except (json.JSONDecodeError, Exception) as e:
         print(f"Error: {e}")
-        return {"title": "خطا در نمایش",
-                "description": "پرده به درستی بالا نرفت. مشکلی در ارتباط با نویسنده (Gemini) پیش آمده."}
+        # در صورت خطا، یک پاسخ جایگزین می‌فرستیم
+        return {
+            "title": "خطا در کیمیاگری",
+            "description": "کیمیاگر امروز گیج شده و نتوانست ایده را به درستی قالب‌بندی کند. لطفاً دوباره تلاش کن."
+        }
