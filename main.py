@@ -23,7 +23,7 @@ app = FastAPI()
 # اجازه دادن به چهره (React) برای صحبت با سیستم عصبی (FastAPI)
 # این بخش برای جلوگیری از خطای CORS حیاتی است
 origins = [
-    "http://localhost:5173",  # آدرس پیش‌فرض اپلیکیشن React
+    "https://stage.chimera.cityscape.ir",  # آدرس پیش‌فرض اپلیکیشن React
 ]
 app.add_middleware(
     CORSMiddleware,
