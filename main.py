@@ -1,5 +1,6 @@
 # main.py
 import os
+import json
 from fastapi import FastAPI
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,12 +11,11 @@ load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if not GEMINI_API_KEY:
-    raise ValueError("کلید API جمینای پیدا نشد. لطفا در فایل .env تعریفش کن.")
+    raise ValueError("کلید API جمینای پیدا نشد.")
 
 genai.configure(api_key=GEMINI_API_KEY)
 
 app = FastAPI()
-
 
 origins = ["https://stage.chimera.cityscape.ir"]
 app.add_middleware(
@@ -33,35 +33,43 @@ class ComplaintRequest(BaseModel):
 
 @app.post("/chimera")
 async def handle_complaint(request: ComplaintRequest):
+    # --- فرمان جدید و بسیار دقیق‌تر ---
+    prompt = f"""
+    You are 'The Alchemist', a core component of the Chimera project.
+    The user's complaint is in Persian: "{request.complaint}"
+
+    Your tasks are:
+    1.  **Analyze the complaint:** Find the emotional or philosophical core of the user's frustration.
+    2.  **Generate a project idea:** Create a whimsical, absurd, or innovative project idea based on your analysis.
+    3.  **Respond in JSON format:** Your entire output MUST be a single valid JSON object with two keys: "title" and "description".
+    4.  **Respond in Persian:** Both the title and description must be in Persian.
+
+    Do not add any text or markdown formatting before or after the JSON object.
+    """
+
     try:
         model = genai.GenerativeModel('gemini-1.5-flash')
-
-        prompt = f"""You are 'The Alchemist' of the Chimera project. A user has submitted a complaint born from frustration. Your task is to transmute this frustration into a whimsical, absurd, or innovative project idea. Do not solve the direct problem. Find the emotional core of the complaint and build from there. The user's complaint is: "{request.complaint}". Respond with a project idea that is both imaginative and buildable. **Crucially, start your final idea with the exact phrase "ایده پروژه:"**. Before that phrase, you can have your own reasoning, but the final, user-facing idea must begin with that keyword."""
-
         result = await model.generate_content_async(prompt)
 
-        # --- تغییر اصلی اینجاست ---
+        # --- پردازش پاسخ JSON ---
+        response_text = result.text.strip()
 
-        full_reply = result.text  # اینجا تمام حرف‌های کائنات را می‌شنویم
+        # پاکسازی برای اطمینان از اینکه فقط JSON باقی می‌ماند
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
 
-        # کلمه جادویی برای پیدا کردن گوهر نهایی
-        idea_keyword = "ایده پروژه:"
+        # تبدیل رشته JSON به دیکشنری پایتون
+        data = json.loads(response_text)
 
-        # آیا گوهری در این حرف‌ها هست؟
-        if idea_keyword in full_reply:
-            # اگر هست، فقط همان بخش را برمی‌گردانیم
-            start_index = full_reply.find(idea_keyword)
-            final_idea = full_reply[start_index:]
-            return {"reply": final_idea}
-        else:
-            # اگر به هر دلیلی کلمه جادویی نبود، کل پاسخ را به عنوان پشتیبان برمی‌گردانیم
-            return {"reply": full_reply}
+        # ارسال دیکشنری به فرانت‌اند
+        return data
 
-    except Exception as e:
+    except (json.JSONDecodeError, Exception) as e:
         print(f"Error: {e}")
-        return {"reply": "خطایی در ارتباط با اِتِر رخ داد. شاید فرکانس‌ها ضعیف است."}
-
-
-@app.get("/")
-def read_root():
-    return {"message": "سیستم عصبی کیمِرا فعال است و حالا کمتر حرف می‌زند..."}
+        # در صورت خطا، یک پاسخ جایگزین می‌فرستیم
+        return {
+            "title": "خطا در کیمیاگری",
+            "description": "کیمیاگر امروز گیج شده و نتوانست ایده را به درستی قالب‌بندی کند. لطفاً دوباره تلاش کن."
+        }
