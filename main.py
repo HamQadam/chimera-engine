@@ -47,6 +47,7 @@ async def handle_complaint(request: ComplaintRequest):
     Do not add any text or markdown formatting before or after the JSON object.
     """
 
+    print(request)
     try:
         model = genai.GenerativeModel('gemini-1.5-flash')
         result = await model.generate_content_async(prompt)
